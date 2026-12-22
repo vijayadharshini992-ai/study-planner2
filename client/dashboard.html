@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>Dashboard - Study Planner</title>
+<style>
+body{font-family:Arial;background:#f0f4ff;text-align:center;padding:20px}
+.card{background:white;padding:15px;margin:10px auto;max-width:500px;border-radius:10px;text-align:left;box-shadow:0 2px 8px #ccc}
+input,select{padding:8px;margin:5px;width:90%;border-radius:8px;border:1px solid #ccc}
+button{padding:8px 15px;background:#4a3aff;color:white;border:none;border-radius:8px;cursor:pointer;margin:3px}
+.due{background:#fff3cd;border-left:5px solid orange}
+.overdue{background:#ffe0e0;border-left:5px solid red}
+.done{background:#d4ffd4;border-left:5px solid green}
+</style>
+</head>
+<body>
+<h2>My Study Dashboard</h2>
+<p id="summary">Loading...</p>
+<button onclick="logout()">Logout</button>
+
+<div class="card">
+<h3>Add / Edit Session</h3>
+<input type="hidden" id="editId">
+<input id="subject" placeholder="Subject - e.g Tamil">
+<input id="topic" placeholder="Topic">
+<input id="studyDate" type="date">
+<input id="duration" type="number" placeholder="Duration in minutes">
+<input id="reminderTime" type="time">
+<br><button onclick="saveSession()">Save Session</button>
+<p id="msg" style="color:red"></p>
+</div>
+
+<h3>Today's Sessions</h3>
+<div id="list"></div>
+
+<script>
+const API = 'http://localhost:5000/api/sessions';
+const token = localStorage.getItem('token');
+if(!token){ alert('Login pannunga'); location.href='per-a login.html'; }
+
+async function loadSessions(){
+  const res = await fetch(API,{headers:{Authorization:'Bearer '+token}});
+  const data = await res.json();
+  const today = new Date().toISOString().slice(0,10);
+  const now = new Date();
+  const todayList = data.filter(s=>s.studyDate===today);
+  
+  const completed = todayList.filter(s=>s.status==='Completed');
+  const totalMin = completed.reduce((a,s)=>a+Number(s.duration),0);
+  document.getElementById('summary').innerHTML = 
+    `<b>Today: ${completed.length} / ${todayList.length} Completed | Total Minutes Completed: ${totalMin}</b>`;
+
+  let html='';
+  data.forEach(s=>{
+    let cls=''; let badge=s.status;
+    const sessionTime = new Date(s.studyDate+'T'+s.reminderTime);
+    if(s.status!=='Completed' && s.studyDate < today){ cls='overdue'; badge='Overdue'; }
+    else if(s.status!=='Completed' && s.studyDate===today && sessionTime <= now){ cls='due'; badge='Due Now'; }
+    else if(s.status==='Completed'){ cls='done'; }
+
+    html+=`<div class="card ${cls}">
+    <b>${s.subject} - ${s.topic}</b><br>
+    Date: ${s.studyDate} | ${s.duration} mins | Reminder: ${s.reminderTime}<br>
+    Status: <b>${badge}</b><br>
+    <button onclick="markDone('${s._id}')">Completed</button>
+    <button onclick="editSession('${s._id}','${s.subject}','${s.topic}','${s.studyDate}',${s.duration},'${s.reminderTime}')">Edit</button>
+    <button onclick="deleteSession('${s._id}')" style="background:red">Delete</button>
+    </div>`;
+  });
+  document.getElementById('list').innerHTML = html || 'No sessions yet';
+}
+
+async function saveSession(){
+  const subject=document.getElementById('subject').value;
+  const topic=document.getElementById('topic').value;
+  const studyDate=document.getElementById('studyDate').value;
+  const duration=Number(document.getElementById('duration').value);
+  const reminderTime=document.getElementById('reminderTime').value;
+  const editId=document.getElementById('editId').value;
+  if(!subject||!topic||!studyDate||!reminderTime||duration<=0){
+    document.getElementById('msg').innerText='Ellam fill pannunga, duration 0 ku mela irukanum';
+    return;
+  }
+  const body={subject,topic,studyDate,duration,reminderTime};
+  const url= editId ? API+'/'+editId : API;
+  const method= editId ? 'PUT' : 'POST';
+  await fetch(url,{method,headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify(body)});
+  location.reload();
+}
+
+function editSession(id,subject,topic,date,dur,time){
+  document.getElementById('editId').value=id;
+  document.getElementById('subject').value=subject;
+  document.getElementById('topic').value=topic;
+  document.getElementById('studyDate').value=date;
+  document.getElementById('duration').value=dur;
+  document.getElementById('reminderTime').value=time;
+  window.scrollTo(0,0);
+}
+async function markDone(id){
+  await fetch(API+'/'+id,{method:'PUT',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({status:'Completed'})});
+  loadSessions();
+}
+async function deleteSession(id){
+  if(!confirm('Delete pannava?')) return;
+  await fetch(API+'/'+id,{method:'DELETE',headers:{Authorization:'Bearer '+token}});
+  loadSessions();
+}
+function logout(){ localStorage.removeItem('token'); location.href='per-a login.html'; }
+loadSessions();
+</script>
+</body>
+</html>
