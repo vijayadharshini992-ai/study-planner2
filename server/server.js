@@ -8,7 +8,7 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 app.use(express.static(path.join(__dirname, '../client')));
-
+console.log("MONGO_URI check:" + (process.env.MONGO_URI ? "irukku" : "illa"));
 mongoose.connect( process.env.MONGO_URI|| "mongodb://localhost:27017/study-planner")
   .then(() => console.log('MongoDB Connected'))
   .catch(err => console.log(err));
